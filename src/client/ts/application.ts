@@ -1,7 +1,8 @@
 
 import { JSONObject } from 'harmony-types';
 import { createElement } from 'harmony-ui';
-import { getInventory } from './api';
+import { getInventory, getItemPrice } from './api';
+import { getCurrency } from './currencies';
 
 export const ITEM_QTY_THRESHOLD = 10;
 export const MARKET_IMG_PREFIX = 'https://community.akamai.steamstatic.com/economy/image/';
@@ -9,6 +10,7 @@ export const MARKET_IMG_PREFIX = 'https://community.akamai.steamstatic.com/econo
 class Application {
 	#htmlTextArea!: HTMLTextAreaElement;
 	#htmlAssets!: HTMLElement;
+	#htmlAssetsList!: HTMLElement;
 	#inventories = new Map<string, Map<string, number>>();
 	//#total = new Map<string, number>();
 	#schema = new Map();
@@ -33,22 +35,25 @@ class Application {
 
 		this.#htmlAssets = createElement('div', {
 			parent: document.body,
-		}) as HTMLTextAreaElement;
+			child: this.#htmlAssetsList = createElement('div'),
+		});
 	}
 
 	async #listInventories(): Promise<void> {
 		this.#htmlTextArea.value;
 		var lines = this.#htmlTextArea.value.split('\n');
+		const inventories = [440, 570];
 		for (const line of lines) {
 			//console.info(line);
-			const result = await getInventory(line, 440, 2);
-			console.info(result);
-			if (result) {
-				this.#processInventory(line, result);
-
+			for (const inventory of inventories) {
+				const result = await getInventory(line, inventory, 2);
+				//console.info(result);
+				if (result) {
+					this.#processInventory(line, result);
+				}
 			}
 		}
-		this.#updateDocument();
+		await this.#updateDocument();
 	}
 
 	#processInventory(steamId64: string, inventoryJson: JSONObject) {
@@ -86,7 +91,8 @@ class Application {
 		}
 	}
 
-	#updateDocument() {
+	async #updateDocument(): Promise<void> {
+		const currency = 3;/*TODO: setup a const*/
 		this.#inventories.get('total')![Symbol.iterator] = function* (): MapIterator<[string, number]> {
 			yield* [...this.entries()].sort(
 				(a, b) => {
@@ -95,41 +101,137 @@ class Application {
 			);
 		}
 
+		const htmlTotal = createElement('div', {
+			before: this.#htmlAssetsList,
+		});
+
+		createElement('div', {
+			before: this.#htmlAssetsList,
+			childs: [
+				createElement('button', {
+					innerText: 'Sort by count',
+					$click: () => sortByCount(),
+				}),
+				createElement('button', {
+					innerText: 'Sort by item price',
+					$click: () => sortByItemPrice(),
+				}),
+				createElement('button', {
+					innerText: 'Sort by total price',
+					$click: () => sortByTotalPrice(),
+				}),
+			],
+		});
+
+		let totalPrice = 0;
+		const assets = new Set<Asset>();
 		for (let [defindex, total] of this.#inventories.get('total')!) {
 			if ((total as number) > ITEM_QTY_THRESHOLD) {
 				console.error(defindex, total);
-				this.#createItem(defindex, total);
+				const asset = await this.#createItem(defindex, total, currency);
+				if (asset) {
+					totalPrice += asset.totalPrice;
+					assets.add(asset);
+				}
 			}
 		}
+
+		htmlTotal.innerText = totalPrice.toLocaleString(undefined, { style: 'currency', currency: getCurrency(currency) ?? 'USD' });
+
 		//console.error(this.inventories);
 		//console.error(this.schema);
 		//console.error(this.#totalSlots, this.#totalItems);
+
+
+		const sortAssets = () => {
+			for (const asset of assets) {
+				this.#htmlAssetsList.append(asset.item);
+			}
+		}
+		function sortByCount() {
+			assets[Symbol.iterator] = function* (): SetIterator<Asset> {
+				yield* [...this.values()].sort(
+					(a, b) => {
+						return a.count < b.count ? 1 : -1;
+					}
+				);
+			}
+			sortAssets();
+		}
+
+		function sortByItemPrice() {
+			assets[Symbol.iterator] = function* (): SetIterator<Asset> {
+				yield* [...this.values()].sort(
+					(a, b) => {
+						return a.itemPrice < b.itemPrice ? 1 : -1;
+					}
+				);
+			}
+			sortAssets();
+		}
+
+		function sortByTotalPrice() {
+			assets[Symbol.iterator] = function* (): SetIterator<Asset> {
+				yield* [...this.values()].sort(
+					(a, b) => {
+						return a.totalPrice < b.totalPrice ? 1 : -1;
+					}
+				);
+			}
+			sortAssets();
+		}
 	}
 
-	#createItem(defindex: string, total: number) {
+	async #createItem(defindex: string, count: number, currency: number): Promise<Asset | null> {
+		let totalPrice = 0;
+		let itemPrice = 0;
 		let itemSchema = this.#schema.get(defindex);
 		if (itemSchema) {
-			let itemHtml = createElement('div', {
-				parent: this.#htmlAssets,
-				style: 'display: flex;align-items: center;font-family: sans-serif;',
+			const market_hash_name = itemSchema.market_hash_name;
+			if (market_hash_name) {
+				itemPrice = await getItemPrice(itemSchema.appid, itemSchema.market_hash_name, currency);
+				if (itemPrice !== -1) {
+					totalPrice = itemPrice * count;
+				}
+			}
+
+			const html = createElement('div', {
+				parent: this.#htmlAssetsList,
+				style: 'display: flex;align-items: center;font-family: sans-serif;gap:0.5rem;font-size: 1em;',
 				childs: [
 					createElement('img', {
 						style: 'width: 150px;',
 						src: MARKET_IMG_PREFIX + itemSchema.icon_url,
 					}) as HTMLImageElement,
 					createElement('div', {
-						innerText: String(total),
-						style: 'font-size: 1em;margin:2px;',
-
+						innerText: String(count),
 					}),
 					createElement('div', {
 						innerText: itemSchema.name,
-						style: 'font-size: 1em;',
+					}),
+					createElement('div', {
+						innerText: `@${itemPrice.toLocaleString(undefined, { style: 'currency', currency: getCurrency(currency) ?? 'USD' })}`,
+					}),
+					createElement('div', {
+						innerText: totalPrice.toLocaleString(undefined, { style: 'currency', currency: getCurrency(currency) ?? 'USD' }),
 					}),
 				],
 			});
+			return {
+				item: html,
+				count,
+				itemPrice,
+				totalPrice
+			};
 		}
+		return null;
 	}
-
 }
 const app = new Application();
+
+type Asset = {
+	item: HTMLElement,
+	count: number,
+	itemPrice: number,
+	totalPrice: number,
+}
