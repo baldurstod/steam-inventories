@@ -105,6 +105,13 @@ class Application {
 			before: this.#htmlAssetsList,
 		});
 
+
+		const sortAssets = () => {
+			for (const asset of assets) {
+				this.#htmlAssetsList.append(asset.item);
+			}
+		}
+
 		createElement('div', {
 			before: this.#htmlAssetsList,
 			childs: [
@@ -142,12 +149,6 @@ class Application {
 		//console.error(this.schema);
 		//console.error(this.#totalSlots, this.#totalItems);
 
-
-		const sortAssets = () => {
-			for (const asset of assets) {
-				this.#htmlAssetsList.append(asset.item);
-			}
-		}
 		function sortByCount() {
 			assets[Symbol.iterator] = function* (): SetIterator<Asset> {
 				yield* [...this.values()].sort(
