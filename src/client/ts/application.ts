@@ -43,7 +43,11 @@ class Application {
 		this.#htmlTextArea.value;
 		var lines = this.#htmlTextArea.value.split('\n');
 		const inventories = [440, 570];
-		for (const line of lines) {
+		for (let line of lines) {
+			const result = /(\d*)/.exec(line);
+			if (result && result.length > 1) {
+				line = result[1]!;
+			}
 			//console.info(line);
 			for (const inventory of inventories) {
 				const result = await getInventory(line, inventory, 2);

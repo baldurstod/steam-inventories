@@ -1,6 +1,6 @@
 {
   "name": "steam-inventories",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "type": "module",
   "description": "List items among one or several inventories",
   "main": "index.js",
