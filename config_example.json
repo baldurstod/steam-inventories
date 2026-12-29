@@ -3,5 +3,8 @@
 		"port": 0,
 		"https_key_file": "./var/key.pem",
 		"https_cert_file": "./var/cert.pem"
+	},
+	"users": {
+		"xxxxxxx": "name"
 	}
 }

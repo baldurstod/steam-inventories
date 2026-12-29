@@ -1,7 +1,7 @@
 
 import { JSONObject } from 'harmony-types';
 import { createElement } from 'harmony-ui';
-import { getInventory, getItemPrice } from './api';
+import { getInventory, getItemPrice, getUsers } from './api';
 import { getCurrency } from './currencies';
 
 export const ITEM_QTY_THRESHOLD = 10;
@@ -11,14 +11,16 @@ class Application {
 	#htmlTextArea!: HTMLTextAreaElement;
 	#htmlAssets!: HTMLElement;
 	#htmlAssetsList!: HTMLElement;
+	#htmlSort?: HTMLElement;
+	#htmlTotal?: HTMLElement;
 	#inventories = new Map<string, Map<string, number>>();
 	//#total = new Map<string, number>();
 	#schema = new Map();
 	#totalItems = 0;
+	#users = new Map<string, string>();
 
 	constructor() {
 		this.#initHTML();
-		this.#inventories.set('total', new Map());
 	}
 
 	#initHTML() {
@@ -37,18 +39,36 @@ class Application {
 			parent: document.body,
 			child: this.#htmlAssetsList = createElement('div'),
 		});
+
+		getUsers().then(j => {
+			if (!j) {
+				return;
+			}
+			const users = j.users as JSONObject;
+			let value = '';
+			for (let user in users) {
+				const name = users[user] as string;
+				this.#users.set(user, name);
+				value += user + '\n';
+			}
+
+			this.#htmlTextArea.value = value;
+		});
 	}
 
 	async #listInventories(): Promise<void> {
 		this.#htmlTextArea.value;
 		var lines = this.#htmlTextArea.value.split('\n');
 		const inventories = [440, 570];
+		this.#inventories.clear();
+		this.#inventories.set('total', new Map());
 		for (let line of lines) {
 			const result = /(\d*)/.exec(line);
 			if (result && result.length > 1) {
 				line = result[1]!;
 			}
 			//console.info(line);
+			this.#inventories.set(line, new Map());
 			for (const inventory of inventories) {
 				const result = await getInventory(line, inventory, 2);
 				//console.info(result);
@@ -62,7 +82,6 @@ class Application {
 
 	#processInventory(steamId64: string, inventoryJson: JSONObject) {
 		//this.#totalSlots += inventoryJson.result.num_backpack_slots ?? 0;
-		this.#inventories.set(steamId64, new Map());
 		console.log(inventoryJson);
 		let items = inventoryJson.assets;
 		if (items) {
@@ -76,8 +95,6 @@ class Application {
 		const descriptions = inventoryJson.descriptions;
 		if (descriptions) {
 			for (let description of descriptions as JSONObject[]) {
-				/*this.addInventory(steamID64, item.classid);
-				this.addInventory('total', item.classid);*/
 				this.#schema.set(description.classid, description);
 			}
 		}
@@ -105,10 +122,11 @@ class Application {
 			);
 		}
 
-		const htmlTotal = createElement('div', {
-			before: this.#htmlAssetsList,
-		});
-
+		if (!this.#htmlTotal) {
+			this.#htmlTotal = createElement('div', {
+				before: this.#htmlAssetsList,
+			});
+		}
 
 		const sortAssets = () => {
 			for (const asset of assets) {
@@ -116,30 +134,45 @@ class Application {
 			}
 		}
 
-		createElement('div', {
-			before: this.#htmlAssetsList,
-			childs: [
-				createElement('button', {
-					innerText: 'Sort by count',
-					$click: () => sortByCount(),
-				}),
-				createElement('button', {
-					innerText: 'Sort by item price',
-					$click: () => sortByItemPrice(),
-				}),
-				createElement('button', {
-					innerText: 'Sort by total price',
-					$click: () => sortByTotalPrice(),
-				}),
-			],
-		});
+		if (!this.#htmlSort) {
+			this.#htmlSort = createElement('div', {
+				before: this.#htmlAssetsList,
+				childs: [
+					createElement('button', {
+						innerText: 'Sort by count',
+						$click: () => sortByCount(),
+					}),
+					createElement('button', {
+						innerText: 'Sort by item price',
+						$click: () => sortByItemPrice(),
+					}),
+					createElement('button', {
+						innerText: 'Sort by total price',
+						$click: () => sortByTotalPrice(),
+					}),
+				],
+			});
+		}
 
 		let totalPrice = 0;
 		const assets = new Set<Asset>();
 		for (let [defindex, total] of this.#inventories.get('total')!) {
 			if ((total as number) > ITEM_QTY_THRESHOLD) {
 				console.error(defindex, total);
-				const asset = await this.#createItem(defindex, total, currency);
+
+				const perUser = new Map<string, number>();
+				for (let [user, def] of this.#inventories) {
+					if (user === 'total') {
+						continue;
+					}
+
+					const count = def.get(defindex);
+					if (count !== undefined) {
+						perUser.set(user, count);
+					}
+				}
+
+				const asset = await this.#createItem(defindex, total, currency, perUser);
 				if (asset) {
 					totalPrice += asset.totalPrice;
 					assets.add(asset);
@@ -147,7 +180,7 @@ class Application {
 			}
 		}
 
-		htmlTotal.innerText = totalPrice.toLocaleString(undefined, { style: 'currency', currency: getCurrency(currency) ?? 'USD' });
+		this.#htmlTotal.innerText = totalPrice.toLocaleString(undefined, { style: 'currency', currency: getCurrency(currency) ?? 'USD' });
 
 		//console.error(this.inventories);
 		//console.error(this.schema);
@@ -187,7 +220,7 @@ class Application {
 		}
 	}
 
-	async #createItem(defindex: string, count: number, currency: number): Promise<Asset | null> {
+	async #createItem(defindex: string, count: number, currency: number, perUser: Map<string, number>): Promise<Asset | null> {
 		let totalPrice = 0;
 		let itemPrice = 0;
 		let itemSchema = this.#schema.get(defindex);
@@ -200,6 +233,7 @@ class Application {
 				}
 			}
 
+			let htmlPerUser: HTMLElement;
 			const html = createElement('div', {
 				parent: this.#htmlAssetsList,
 				style: 'display: flex;align-items: center;font-family: sans-serif;gap:0.5rem;font-size: 1em;',
@@ -220,8 +254,19 @@ class Application {
 					createElement('div', {
 						innerText: totalPrice.toLocaleString(undefined, { style: 'currency', currency: getCurrency(currency) ?? 'USD' }),
 					}),
+					htmlPerUser = createElement('div', {
+					}),
 				],
 			});
+
+			for (const [user, count] of perUser) {
+				let name = this.#users.get(user) ?? user;
+				createElement('div', {
+					parent: htmlPerUser,
+					innerText: `${name} ${count}`,
+				});
+			}
+
 			return {
 				item: html,
 				count,

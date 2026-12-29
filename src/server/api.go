@@ -49,6 +49,8 @@ func apiHandler(c *gin.Context) {
 
 	var apiError apiError
 	switch request.Action {
+	case "get-users":
+		apiError = apiGetUsers(c)
 	case "get-inventory":
 		apiError = apiGetInventory(c, request.Params)
 	case "get-item-price":
@@ -61,6 +63,11 @@ func apiHandler(c *gin.Context) {
 	if apiError != nil {
 		jsonError(c, apiError)
 	}
+}
+
+func apiGetUsers(c *gin.Context) apiError {
+	jsonSuccess(c, map[string]any{"users": config.Users})
+	return nil
 }
 
 func apiGetInventory(c *gin.Context, params map[string]any) apiError {

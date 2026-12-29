@@ -17,6 +17,16 @@ export type ItemPriceResponse = {
 	}
 }
 
+export async function getUsers(): Promise<JSONObject | null> {
+	const { requestId, response } = await fetchApi('get-users', 1) as { requestId: string, response: InventoryResponse };
+
+	if (!response.success) {
+		return null;
+	}
+
+	return response.result!;
+}
+
 export async function getInventory(steamId64: string, appId: number, contextId: number): Promise<JSONObject | null> {
 	const { requestId, response } = await fetchApi('get-inventory', 1, {
 		steam_id64: steamId64,

@@ -2,6 +2,7 @@ package main
 
 type Config struct {
 	HTTPS `json:"https"`
+	Users map[string]string `json:"users"`
 }
 
 type HTTPS struct {

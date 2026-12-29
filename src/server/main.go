@@ -7,10 +7,10 @@ import (
 )
 
 var ReleaseMode = "true"
+var config Config = Config{}
 
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
-	config := Config{}
 
 	var content []byte
 	var err error
