@@ -85,14 +85,13 @@ func apiGetInventory(c *gin.Context, params map[string]any) apiError {
 	allDescriptions := []map[string]any{}
 	totalInventoryCount := 0
 	for keepGoing {
-		result, resp, err := getInventory(steamId64, int(appId), int(contextId), startAsset)
+		result, cached, err := getInventory(steamId64, int(appId), int(contextId), startAsset)
 		if err != nil {
 			return CreateApiError(UnexpectedError)
 		}
 
 		success, ok := result["success"].(float64)
 		if !ok || success != 1 {
-			log.Println(resp)
 			return CreateApiError(UnexpectedError)
 		}
 
@@ -117,18 +116,17 @@ func apiGetInventory(c *gin.Context, params map[string]any) apiError {
 		}
 
 		if keepGoing {
-			time.Sleep(5 * time.Second)
+			if !cached {
+				time.Sleep(5 * time.Second)
+			}
 		}
-
-		//allAssets = slices.Concat(allAssets, assets)
 	}
 
 	jsonSuccess(c, map[string]any{"assets": allAssets, "descriptions": allDescriptions, "total_inventory_count": totalInventoryCount})
 	return nil
 }
 
-func getInventory(steamId64 string, appId int, contextId int, startAsset string) (map[string]any, *http.Response, error) {
-
+func getInventory(steamId64 string, appId int, contextId int, startAsset string) (map[string]any, bool, error) {
 	url := "https://steamcommunity.com/inventory/" + steamId64 + "/" + strconv.Itoa(int(appId)) + "/" + strconv.Itoa(int(contextId)) + "?l=english&count=2000"
 
 	if startAsset != "" {
@@ -136,16 +134,19 @@ func getInventory(steamId64 string, appId int, contextId int, startAsset string)
 	}
 	log.Println(url)
 
-	var resp *http.Response
 	keepGoing := true
+	result := map[string]any{}
+	var statusCode int
+	var cached bool
 	for keepGoing {
 		var err error
-		resp, err = http.Get(url)
+
+		statusCode, result, cached, err = getCache(url)
 		if err != nil {
-			return nil, resp, err
+			return nil, cached, err
 		}
 
-		switch resp.StatusCode {
+		switch statusCode {
 		case 429:
 			time.Sleep(1 * time.Minute)
 		case 500:
@@ -156,13 +157,7 @@ func getInventory(steamId64 string, appId int, contextId int, startAsset string)
 		}
 	}
 
-	result := map[string]any{}
-	err := json.NewDecoder(resp.Body).Decode(&result)
-	if err != nil {
-		return nil, resp, err
-	}
-
-	return result, resp, nil
+	return result, cached, nil
 }
 
 func apiGetItemPrice(c *gin.Context, params map[string]any) apiError {
@@ -185,51 +180,75 @@ func apiGetItemPrice(c *gin.Context, params map[string]any) apiError {
 
 	log.Println(url)
 
-	var resp *http.Response
 	keepGoing := true
 	result := map[string]any{}
+	var statusCode int
 	for keepGoing {
 		var err error
-		req, err := http.NewRequest("GET", url, nil)
+		statusCode, result, _, err = getCache(url)
 		if err != nil {
 			log.Println((err))
 			return CreateApiError(UnexpectedError)
 		}
 
-		req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Ubuntu; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36")
-
-		resp, err = http.DefaultClient.Do(req)
-		if err != nil {
-			log.Println((err))
-			return CreateApiError(UnexpectedError)
-		}
-
-		switch resp.StatusCode {
+		switch statusCode {
 		case 429:
 			time.Sleep(1 * time.Minute)
 		case 500:
 			time.Sleep(5 * time.Second)
 		default:
-			if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-				log.Println(resp.StatusCode)
-				return CreateApiError(UnexpectedError)
-			}
-
-			err := json.NewDecoder(resp.Body).Decode(&result)
-			if err != nil {
-				log.Println((err))
-				return CreateApiError(UnexpectedError)
-			}
-
 			// Check steam api sucess
 			success, ok := result["success"].(bool)
 			if ok && success {
 				keepGoing = false
 			}
 		}
-		resp.Body.Close()
 	}
 
 	jsonSuccess(c, result)
 	return nil
+}
+
+type CachedResponse struct {
+	statusCode int
+	json       map[string]any
+}
+
+var cache = map[string]CachedResponse{}
+
+func getCache(url string) (int, map[string]any, bool, error) {
+	if cachedResponse, found := cache[url]; found {
+		return cachedResponse.statusCode, cachedResponse.json, true, nil
+	}
+
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return 0, nil, false, CreateApiError(UnexpectedError)
+	}
+
+	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Ubuntu; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		log.Println((err))
+		return 0, nil, false, CreateApiError(UnexpectedError)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		log.Println(resp.StatusCode)
+		return 0, nil, false, CreateApiError(UnexpectedError)
+	}
+
+	result := map[string]any{}
+	err = json.NewDecoder(resp.Body).Decode(&result)
+	if err != nil {
+		log.Println((err))
+		return 0, nil, false, CreateApiError(UnexpectedError)
+	}
+
+	cache[url] = CachedResponse{statusCode: resp.StatusCode, json: result}
+
+	return resp.StatusCode, result, false, nil
+
 }
