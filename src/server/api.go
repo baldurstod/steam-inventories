@@ -112,12 +112,18 @@ func apiGetInventory(c *gin.Context, params map[string]any) apiError {
 			keepGoing = false
 		}
 
-		assets := result["assets"].([]any)
+		assets, ok := result["assets"].([]any)
+		if !ok {
+			keepGoing = false
+		}
 		for _, asset := range assets {
 			allAssets = append(allAssets, asset.(map[string]any))
 		}
 
-		descriptions := result["descriptions"].([]any)
+		descriptions, ok := result["descriptions"].([]any)
+		if !ok {
+			keepGoing = false
+		}
 		for _, description := range descriptions {
 			allDescriptions = append(allDescriptions, description.(map[string]any))
 		}
@@ -241,6 +247,10 @@ func getCache(url string) (int, map[string]any, bool, error) {
 		return 0, nil, false, CreateApiError(UnexpectedError)
 	}
 	defer resp.Body.Close()
+
+	if resp.StatusCode == 429 || resp.StatusCode == 500 {
+		return resp.StatusCode, nil, false, nil
+	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		log.Println(resp.StatusCode)

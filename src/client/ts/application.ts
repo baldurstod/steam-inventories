@@ -59,7 +59,7 @@ class Application {
 	async #listInventories(): Promise<void> {
 		this.#htmlTextArea.value;
 		var lines = this.#htmlTextArea.value.split('\n');
-		const inventories = [440, 570];
+		const inventories = [440, 570, 730];
 		this.#inventories.clear();
 		this.#inventories.set('total', new Map());
 		for (let line of lines) {
