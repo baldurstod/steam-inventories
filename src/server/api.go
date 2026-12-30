@@ -15,6 +15,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+const UserAgent = "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0"
+
 var _ = registerToken()
 
 func registerToken() bool {
@@ -86,13 +88,23 @@ func apiGetInventory(c *gin.Context, params map[string]any) apiError {
 		return CreateApiError(InvalidParamContextId)
 	}
 
+	userAgent, ok := params["user_agent"].(string)
+	if !ok {
+		return CreateApiError(InvalidParamUserAgent)
+	}
+
+	cookie, ok := params["cookie"].(string)
+	if !ok {
+		return CreateApiError(InvalidParamCookie)
+	}
+
 	keepGoing := true
 	startAsset := ""
 	allAssets := []map[string]any{}
 	allDescriptions := []map[string]any{}
 	totalInventoryCount := 0
 	for keepGoing {
-		result, cached, err := getInventory(steamId64, int(appId), int(contextId), startAsset)
+		result, cached, err := getInventory(steamId64, int(appId), int(contextId), startAsset, userAgent, cookie)
 		if err != nil {
 			return CreateApiError(UnexpectedError)
 		}
@@ -139,7 +151,7 @@ func apiGetInventory(c *gin.Context, params map[string]any) apiError {
 	return nil
 }
 
-func getInventory(steamId64 string, appId int, contextId int, startAsset string) (map[string]any, bool, error) {
+func getInventory(steamId64 string, appId int, contextId int, startAsset string, userAgent string, cookie string) (map[string]any, bool, error) {
 	url := "https://steamcommunity.com/inventory/" + steamId64 + "/" + strconv.Itoa(int(appId)) + "/" + strconv.Itoa(int(contextId)) + "?l=english&count=2000"
 
 	if startAsset != "" {
@@ -154,7 +166,7 @@ func getInventory(steamId64 string, appId int, contextId int, startAsset string)
 	for keepGoing {
 		var err error
 
-		statusCode, result, cached, err = getCache(url)
+		statusCode, result, cached, err = getCache(url, userAgent, cookie)
 		if err != nil {
 			return nil, cached, err
 		}
@@ -189,6 +201,16 @@ func apiGetItemPrice(c *gin.Context, params map[string]any) apiError {
 		return CreateApiError(InvalidParamContextId)
 	}
 
+	userAgent, ok := params["user_agent"].(string)
+	if !ok {
+		return CreateApiError(InvalidParamUserAgent)
+	}
+
+	cookie, ok := params["cookie"].(string)
+	if !ok {
+		return CreateApiError(InvalidParamCookie)
+	}
+
 	url := "https://steamcommunity.com/market/priceoverview/?currency=" + strconv.Itoa(int(currency)) + "&appid=" + strconv.Itoa(int(appId)) + "&market_hash_name=" + url.QueryEscape(marketHashName)
 
 	log.Println(url)
@@ -198,7 +220,7 @@ func apiGetItemPrice(c *gin.Context, params map[string]any) apiError {
 	var statusCode int
 	for keepGoing {
 		var err error
-		statusCode, result, _, err = getCache(url)
+		statusCode, result, _, err = getCache(url, userAgent, cookie)
 		if err != nil {
 			log.Println((err))
 			return CreateApiError(UnexpectedError)
@@ -229,7 +251,7 @@ type CachedResponse struct {
 
 var cache = map[string]CachedResponse{}
 
-func getCache(url string) (int, map[string]any, bool, error) {
+func getCache(url string, userAgent string, cookie string) (int, map[string]any, bool, error) {
 	if cachedResponse, found := cache[url]; found {
 		return cachedResponse.statusCode, cachedResponse.json, true, nil
 	}
@@ -239,7 +261,15 @@ func getCache(url string) (int, map[string]any, bool, error) {
 		return 0, nil, false, CreateApiError(UnexpectedError)
 	}
 
-	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Ubuntu; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36")
+	if userAgent != "" {
+		req.Header.Set("User-Agent", userAgent)
+	} else {
+		req.Header.Set("User-Agent", UserAgent)
+	}
+
+	if cookie != "" {
+		req.Header.Set("Cookie", cookie)
+	}
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

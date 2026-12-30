@@ -27,11 +27,13 @@ export async function getUsers(): Promise<JSONObject | null> {
 	return response.result!;
 }
 
-export async function getInventory(steamId64: string, appId: number, contextId: number): Promise<JSONObject | null> {
+export async function getInventory(steamId64: string, appId: number, contextId: number, userAgent: string, cookie: string): Promise<JSONObject | null> {
 	const { requestId, response } = await fetchApi('get-inventory', 1, {
 		steam_id64: steamId64,
 		app_id: appId,
 		context_id: contextId,
+		user_agent:userAgent,
+		cookie,
 	}) as { requestId: string, response: InventoryResponse };
 
 	if (!response.success) {
@@ -41,11 +43,13 @@ export async function getInventory(steamId64: string, appId: number, contextId: 
 	return response.result!;
 }
 
-export async function getItemPrice(appId: number, marketHashName: string, currency = 1): Promise<number> {
+export async function getItemPrice(appId: number, marketHashName: string, currency = 1, userAgent: string, cookie: string): Promise<number> {
 	const { requestId, response } = await fetchApi('get-item-price', 1, {
 		app_id: appId,
 		market_hash_name: marketHashName,
 		currency,
+		user_agent:userAgent,
+		cookie,
 	}) as { requestId: string, response: ItemPriceResponse };
 
 	if (!response.success) {

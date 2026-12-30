@@ -18,6 +18,8 @@ const (
 	InvalidParamContextId
 	InvalidParamMarketHashName
 	InvalidParamCurrency
+	InvalidParamUserAgent
+	InvalidParamCookie
 )
 
 var apiErrorValues = map[ApiErrorCode]error{
@@ -28,6 +30,8 @@ var apiErrorValues = map[ApiErrorCode]error{
 	InvalidParamContextId:      errors.New("invalid param context id"),
 	InvalidParamMarketHashName: errors.New("invalid param market_hash_name"),
 	InvalidParamCurrency:       errors.New("invalid param currency"),
+	InvalidParamUserAgent:      errors.New("invalid param user agent"),
+	InvalidParamCookie:         errors.New("invalid param cookie"),
 }
 
 type apiError interface {

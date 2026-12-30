@@ -9,6 +9,8 @@ export const MARKET_IMG_PREFIX = 'https://community.akamai.steamstatic.com/econo
 
 class Application {
 	#htmlTextArea!: HTMLTextAreaElement;
+	#htmlUserAgent!: HTMLInputElement;
+	#htmlCookie!: HTMLInputElement;
 	#htmlAssets!: HTMLElement;
 	#htmlAssetsList!: HTMLElement;
 	#htmlSort?: HTMLElement;
@@ -27,13 +29,19 @@ class Application {
 		this.#htmlTextArea = createElement('textarea', {
 			parent: document.body,
 
-		}) as HTMLTextAreaElement;
+		});
+		this.#htmlUserAgent = createElement('input', {
+			parent: document.body,
+		});
+		this.#htmlCookie = createElement('input', {
+			parent: document.body,
+		});
 
 		createElement('button', {
 			parent: document.body,
 			innerText: 'go',
 			$click: () => this.#listInventories(),
-		}) as HTMLTextAreaElement;
+		});
 
 		this.#htmlAssets = createElement('div', {
 			parent: document.body,
@@ -57,7 +65,6 @@ class Application {
 	}
 
 	async #listInventories(): Promise<void> {
-		this.#htmlTextArea.value;
 		var lines = this.#htmlTextArea.value.split('\n');
 		const inventories = [440, 570, 730];
 		this.#inventories.clear();
@@ -70,7 +77,7 @@ class Application {
 			//console.info(line);
 			this.#inventories.set(line, new Map());
 			for (const inventory of inventories) {
-				const result = await getInventory(line, inventory, 2);
+				const result = await getInventory(line, inventory, 2, this.#htmlUserAgent.value, this.#htmlCookie.value);
 				//console.info(result);
 				if (result) {
 					this.#processInventory(line, result);
@@ -227,7 +234,7 @@ class Application {
 		if (itemSchema) {
 			const market_hash_name = itemSchema.market_hash_name;
 			if (market_hash_name) {
-				itemPrice = await getItemPrice(itemSchema.appid, itemSchema.market_hash_name, currency);
+				itemPrice = await getItemPrice(itemSchema.appid, itemSchema.market_hash_name, currency, this.#htmlUserAgent.value, this.#htmlCookie.value);
 				if (itemPrice !== -1) {
 					totalPrice = itemPrice * count;
 				}
